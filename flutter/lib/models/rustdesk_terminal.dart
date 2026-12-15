@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
 enum TerminalClipboardWritePermission { denied, unconfigured, allowed }
@@ -111,5 +112,61 @@ class RustDeskTerminal extends Terminal {
 
     // Selection anchors require retained buffer lines to be reindexed.
     buffer.lines.remove(0, scrollBack);
+  }
+
+  // xterm forwards one IME commit more than once, so every committed string
+  // reaches the remote shell once per forwarding. On Linux the GTK embedder
+  // sends the full editing value: the reset that follows the insertion is a
+  // platform message, so values queued for the same commit arrive after it and
+  // are inserted again; typing 为什么 then produces 为什么为什么为什么.
+  //
+  // A copy arrives within about a millisecond of the one before it and no key
+  // press happened since. Both are needed: key auto-repeat re-sends the same
+  // character every ~30 ms, and a user repeating a word is seconds away. The
+  // key evidence must come from the real key event, because xterm synthesizes a
+  // `keyInput` call for every single character it inserts.
+  static const _repeatedCommitWindow = Duration(milliseconds: 50);
+  String? _lastCommit;
+  DateTime? _lastCommitAt;
+  bool _keySinceCommit = false;
+
+  /// Called from the keyboard handler for a key event the platform delivered,
+  /// which is what separates a new commit from a copy of the previous one. Auto
+  /// repeat arrives as [KeyRepeatEvent], not [KeyDownEvent].
+  void noteKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _keySinceCommit = true;
+    }
+  }
+
+  @override
+  void textInput(String text) {
+    final now = DateTime.now();
+    final isLinux =
+        defaultTargetPlatform == TargetPlatform.linux && !kIsWeb;
+    final isCommit = isLinux && text.isNotEmpty;
+    final lastCommitAt = _lastCommitAt;
+    final isRepeat = isCommit &&
+        text == _lastCommit &&
+        !_keySinceCommit &&
+        lastCommitAt != null &&
+        !now.isBefore(lastCommitAt) &&
+        now.difference(lastCommitAt) < _repeatedCommitWindow;
+    _lastCommit = isCommit ? text : null;
+    _lastCommitAt = isCommit ? now : null;
+    _keySinceCommit = false;
+    if (isRepeat) return;
+    super.textInput(text);
+  }
+
+  /// Paste is not a commit, so it must reach the shell every time: xterm routes
+  /// a paste through [textInput] when bracketed paste is off, and two identical
+  /// pastes can follow each other without a key press in between.
+  @override
+  void paste(String text) {
+    _lastCommit = null;
+    _lastCommitAt = null;
+    _keySinceCommit = false;
+    super.paste(text);
   }
 }
