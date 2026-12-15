@@ -501,6 +501,8 @@ static TEMP_IGNORE_DISPLAYS_CHANGED: AtomicBool = AtomicBool::new(false);
 struct SyncDisplaysInfo {
     displays: Vec<DisplayInfo>,
     is_synced: bool,
+    #[cfg(target_os = "linux")]
+    scroll_mode: Option<input_service::ScrollMode>,
 }
 
 impl SyncDisplaysInfo {
@@ -638,6 +640,14 @@ fn displays_to_msg(displays: Vec<DisplayInfo>) -> Message {
     };
     pi.displays = displays.clone();
 
+    #[cfg(target_os = "linux")]
+    if !is_x11() {
+        let mode = SYNC_DISPLAYS.lock().unwrap().scroll_mode;
+        // Clients merge these flags into the platform data received at login.
+        pi.platform_additions =
+            serde_json::Value::Object(input_service::scroll_capabilities(mode)).to_string();
+    }
+
     #[cfg(windows)]
     if crate::platform::is_installed() {
         let m = crate::virtual_display_manager::get_platform_additions();
@@ -700,6 +710,16 @@ pub fn check_displays_changed() -> ResultType<()> {
 }
 
 fn get_displays_msg() -> Option<Message> {
+    #[cfg(target_os = "linux")]
+    if !is_x11() {
+        let mode = input_service::scroll_mode();
+        let mut sync = SYNC_DISPLAYS.lock().unwrap();
+        if sync.scroll_mode != mode {
+            log::info!("Linux trackpad scroll mode changed to {mode:?}");
+            sync.scroll_mode = mode;
+            sync.is_synced = false;
+        }
+    }
     let displays = SYNC_DISPLAYS.lock().unwrap().get_update_sync_displays()?;
     Some(displays_to_msg(displays))
 }
@@ -721,7 +741,7 @@ fn run(sp: EmptyExtraFieldService) -> ResultType<()> {
 
         if let Some(msg_out) = check_get_displays_changed_msg() {
             sp.send(msg_out);
-            log::info!("Displays changed");
+            log::info!("Display information changed");
         }
 
         #[cfg(target_os = "linux")]
