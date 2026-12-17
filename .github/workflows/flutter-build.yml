@@ -241,7 +241,7 @@ jobs:
           s = open(p, "r", encoding="utf-8").read()
           s, n1 = re.subn(r"pub const RENDEZVOUS_SERVERS:\s*&\[&str\]\s*=\s*&\[.*?\];", f"pub const RENDEZVOUS_SERVERS: &[&str] = &[\"{srv}\"];", s, flags=re.S)
           s, n2 = re.subn(r"pub const RS_PUB_KEY:\s*&str\s*=\s*\".*?\";", f"pub const RS_PUB_KEY: &str = \"{key}\";", s)
-          s, n3 = re.subn(r"(APP_NAME:.*?\")TecaDesk(\")", rf"\g<1>{app_name}\g<2>", s)
+          s, n3 = re.subn(r"(APP_NAME:.*?\")RustDesk(\")", rf"\g<1>{app_name}\g<2>", s)
           if n1 == 0 or n2 == 0 or n3 == 0:
               sys.exit(f"ERROR: Pattern tidak ditemukan di config.rs (n1={n1}, n2={n2}, n3={n3})")
           open(p, "w", encoding="utf-8").write(s)
@@ -1065,7 +1065,7 @@ jobs:
           s = open(p, "r", encoding="utf-8").read()
           s, n1 = re.subn(r"pub const RENDEZVOUS_SERVERS:\s*&\[&str\]\s*=\s*&\[.*?\];", f"pub const RENDEZVOUS_SERVERS: &[&str] = &[\"{srv}\"];", s, flags=re.S)
           s, n2 = re.subn(r"pub const RS_PUB_KEY:\s*&str\s*=\s*\".*?\";", f"pub const RS_PUB_KEY: &str = \"{key}\";", s)
-          s, n3 = re.subn(r"(APP_NAME:.*?\")TecaDesk(\")", rf"\g<1>{app_name}\g<2>", s)
+          s, n3 = re.subn(r"(APP_NAME:.*?\")RustDesk(\")", rf"\g<1>{app_name}\g<2>", s)
           if n1 == 0 or n2 == 0 or n3 == 0:
               sys.exit(f"ERROR: Pattern tidak ditemukan di config.rs (n1={n1}, n2={n2}, n3={n3})")
           open(p, "w", encoding="utf-8").write(s)
@@ -1667,7 +1667,7 @@ jobs:
           s = open(p, "r", encoding="utf-8").read()
           s, n1 = re.subn(r"pub const RENDEZVOUS_SERVERS:\s*&\[&str\]\s*=\s*&\[.*?\];", f"pub const RENDEZVOUS_SERVERS: &[&str] = &[\"{srv}\"];", s, flags=re.S)
           s, n2 = re.subn(r"pub const RS_PUB_KEY:\s*&str\s*=\s*\".*?\";", f"pub const RS_PUB_KEY: &str = \"{key}\";", s)
-          s, n3 = re.subn(r"(APP_NAME:.*?\")TecaDesk(\")", rf"\g<1>{app_name}\g<2>", s)
+          s, n3 = re.subn(r"(APP_NAME:.*?\")RustDesk(\")", rf"\g<1>{app_name}\g<2>", s)
           if n1 == 0 or n2 == 0 or n3 == 0:
               sys.exit(f"ERROR: Pattern tidak ditemukan di config.rs (n1={n1}, n2={n2}, n3={n3})")
           open(p, "w", encoding="utf-8").write(s)
