@@ -235,15 +235,17 @@ jobs:
           p = "libs/hbb_common/src/config.rs"
           srv = os.environ.get("RENDEZVOUS_SERVER", "").strip()
           key = os.environ.get("RS_PUB_KEY", "").strip()
+          app_name = "TecaDesk"
           if not srv or not key:
               sys.exit("ERROR: RENDEZVOUS_SERVER atau RS_PUB_KEY kosong!")
           s = open(p, "r", encoding="utf-8").read()
           s, n1 = re.subn(r"pub const RENDEZVOUS_SERVERS:\s*&\[&str\]\s*=\s*&\[.*?\];", f"pub const RENDEZVOUS_SERVERS: &[&str] = &[\"{srv}\"];", s, flags=re.S)
           s, n2 = re.subn(r"pub const RS_PUB_KEY:\s*&str\s*=\s*\".*?\";", f"pub const RS_PUB_KEY: &str = \"{key}\";", s)
-          if n1 == 0 or n2 == 0:
-              sys.exit(f"ERROR: Pattern tidak ditemukan di config.rs (n1={n1}, n2={n2})")
+          s, n3 = re.subn(r"(APP_NAME:.*?\")TecaDesk(\")", rf"\g<1>{app_name}\g<2>", s)
+          if n1 == 0 or n2 == 0 or n3 == 0:
+              sys.exit(f"ERROR: Pattern tidak ditemukan di config.rs (n1={n1}, n2={n2}, n3={n3})")
           open(p, "w", encoding="utf-8").write(s)
-          print("Berhasil patch config.rs!")
+          print("Berhasil patch config.rs dan APP_NAME!")
           '
 
       - name: Restore bridge files
