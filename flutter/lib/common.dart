@@ -451,11 +451,8 @@ class MyTheme {
     menuBarTheme: MenuBarThemeData(
         style:
             MenuStyle(backgroundColor: MaterialStatePropertyAll(Colors.white))),
-    colorScheme: ColorScheme.dark(
-      primary: accent,
-      secondary: accent,
-      background: Color(0xFF24252B),
-    ),
+    colorScheme: ColorScheme.light(
+     primary: accent, secondary: accent, background: grayBg),
     popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -534,16 +531,14 @@ class MyTheme {
           )
         : mobileTextButtonTheme,
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: MyTheme.accent,
-        foregroundColor: Colors.white,
-        disabledForegroundColor: Colors.white70,
-        disabledBackgroundColor: Colors.white10,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8.0),
-        ),
-      ),
-    ),
+   style: ElevatedButton.styleFrom(
+     backgroundColor: MyTheme.accent,
+     foregroundColor: Colors.white,
+     shape: RoundedRectangleBorder(
+       borderRadius: BorderRadius.circular(8.0),
+     ),
+   ),
+ ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         backgroundColor: Color(0xFF24252B),
