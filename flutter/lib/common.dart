@@ -41,6 +41,9 @@ import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'models/model.dart';
 import 'models/platform_model.dart';
 
+import 'common/widgets/overlay.dart';
+import 'common/widgets/login.dart';
+
 import 'package:flutter_hbb/native/win32.dart'
     if (dart.library.html) 'package:flutter_hbb/web/win32.dart';
 import 'package:flutter_hbb/native/common.dart'
@@ -2375,52 +2378,57 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
     password = null;
   }
   if (type != null && id != null) {
-    switch (type) {
-      case UriLinkType.remoteDesktop:
-        Future.delayed(Duration.zero, () {
-          rustDeskWinManager.newRemoteDesktop(id!,
-              loginMethod: loginMethod,
-              password: password,
-              switchUuid: switchUuid,
-              forceRelay: forceRelay);
-        });
-        break;
-      case UriLinkType.fileTransfer:
-        Future.delayed(Duration.zero, () {
-          rustDeskWinManager.newFileTransfer(id!,
-              loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
-        });
-        break;
-      case UriLinkType.viewCamera:
-        Future.delayed(Duration.zero, () {
-          rustDeskWinManager.newViewCamera(id!,
-              loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
-        });
-        break;
-      case UriLinkType.portForward:
-        Future.delayed(Duration.zero, () {
-          rustDeskWinManager.newPortForward(id!, false,
-              loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
-        });
-        break;
-      case UriLinkType.rdp:
-        Future.delayed(Duration.zero, () {
-          rustDeskWinManager.newPortForward(id!, true,
-              loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
-        });
-        break;
-      case UriLinkType.terminal:
-        Future.delayed(Duration.zero, () {
-          rustDeskWinManager.newTerminal(id!,
-              loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
-        });
-        break;
-    }
+    final targetType = type;
+    final targetId = id;
+    final targetLoginMethod = loginMethod;
+    final targetPassword = password;
+    final targetSwitchUuid = switchUuid;
+    final targetForceRelay = forceRelay;
+
+    Future.delayed(Duration.zero, () async {
+      if (!await verifySessionBeforeConnect()) {
+        return;
+      }
+      switch (targetType) {
+        case UriLinkType.remoteDesktop:
+          rustDeskWinManager.newRemoteDesktop(targetId,
+              loginMethod: targetLoginMethod,
+              password: targetPassword,
+              switchUuid: targetSwitchUuid,
+              forceRelay: targetForceRelay);
+          break;
+        case UriLinkType.fileTransfer:
+          rustDeskWinManager.newFileTransfer(targetId,
+              loginMethod: targetLoginMethod,
+              password: targetPassword,
+              forceRelay: targetForceRelay);
+          break;
+        case UriLinkType.viewCamera:
+          rustDeskWinManager.newViewCamera(targetId,
+              loginMethod: targetLoginMethod,
+              password: targetPassword,
+              forceRelay: targetForceRelay);
+          break;
+        case UriLinkType.portForward:
+          rustDeskWinManager.newPortForward(targetId, false,
+              loginMethod: targetLoginMethod,
+              password: targetPassword,
+              forceRelay: targetForceRelay);
+          break;
+        case UriLinkType.rdp:
+          rustDeskWinManager.newPortForward(targetId, true,
+              loginMethod: targetLoginMethod,
+              password: targetPassword,
+              forceRelay: targetForceRelay);
+          break;
+        case UriLinkType.terminal:
+          rustDeskWinManager.newTerminal(targetId,
+              loginMethod: targetLoginMethod,
+              password: targetPassword,
+              forceRelay: targetForceRelay);
+          break;
+      }
+    });
 
     return true;
   }
@@ -2573,6 +2581,58 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
   return null;
 }
 
+const String kTecaDeskApiServer = 'https://api-tecadesk.tecad.id';
+
+/// Verifikasi login & single-device token sebelum membuka sesi remote keluar.
+Future<bool> verifySessionBeforeConnect({bool showLoginOnFail = true}) async {
+  final token = bind.mainGetLocalOption(key: 'access_token').trim();
+  if (!gFFI.userModel.isLogin || token.isEmpty) {
+    showToast('Silakan login terlebih dahulu untuk meremote perangkat lain');
+    if (showLoginOnFail) {
+      loginDialog();
+    }
+    return false;
+  }
+
+  final url = kTecaDeskApiServer.endsWith('/')
+      ? '${kTecaDeskApiServer}api/currentUser'
+      : '$kTecaDeskApiServer/api/currentUser';
+
+  try {
+    final resp = await http
+        .post(Uri.parse(url), headers: getHttpHeaders())
+        .timeout(const Duration(seconds: 8));
+
+    if (resp.statusCode == 200) {
+      return true;
+    } else if (resp.statusCode == 401 || resp.statusCode == 403) {
+      String errMsg = 'Sesi berakhir atau akun login di perangkat lain';
+      try {
+        final body = jsonDecode(decode_http_response(resp));
+        if (body is Map &&
+            body['error'] is String &&
+            (body['error'] as String).isNotEmpty) {
+          errMsg = body['error'];
+        }
+      } catch (_) {}
+
+      gFFI.userModel.logOut();
+      showToast(errMsg);
+      if (showLoginOnFail) {
+        loginDialog();
+      }
+      return false;
+    } else {
+      showToast('Gagal memverifikasi sesi (HTTP ${resp.statusCode})');
+      return false;
+    }
+  } catch (e) {
+    debugPrint('[verifySessionBeforeConnect] error: $e');
+    showToast('Tidak dapat terhubung ke server autentikasi');
+    return false;
+  }
+}
+
 connectMainDesktop(String id,
     {required bool isFileTransfer,
     required bool isViewCamera,
@@ -2584,6 +2644,9 @@ connectMainDesktop(String id,
     String? connToken,
     bool? isSharedPassword,
     String loginMethod = ''}) async {
+  if (!await verifySessionBeforeConnect()) {
+    return;
+  }
   if (isFileTransfer) {
     await rustDeskWinManager.newFileTransfer(id,
         loginMethod: loginMethod,
@@ -2638,6 +2701,9 @@ connect(BuildContext context, String id,
     bool? isSharedPassword,
     String loginMethod = ''}) async {
   if (id == '') return;
+  if (!isDesktop && !await verifySessionBeforeConnect()) {
+    return;
+  }
   if (!isDesktop || desktopType == DesktopType.main) {
     try {
       if (Get.isRegistered<IDTextEditingController>()) {
