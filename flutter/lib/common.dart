@@ -41,7 +41,6 @@ import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'models/model.dart';
 import 'models/platform_model.dart';
 
-import 'common/widgets/overlay.dart';
 import 'common/widgets/login.dart';
 
 import 'package:flutter_hbb/native/win32.dart'
@@ -4443,4 +4442,66 @@ Widget? buildAvatarWidget({
       errorBuilder: (_, __, ___) => fallback ?? SizedBox.shrink(),
     ),
   );
+}
+
+class TecaDeskSessionWatchdog {
+  static Timer? _timer;
+  static bool _isChecking = false;
+
+  static void start() {
+    if (_timer != null) return;
+    _timer = Timer.periodic(const Duration(seconds: 45), (_) async {
+      await checkNow();
+    });
+  }
+
+  static void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  static Future<void> checkNow() async {
+    if (_isChecking) return;
+    if (gFFI.userModel.userName.value.isEmpty) return;
+
+    final token = bind.mainGetLocalOption(key: 'access_token').trim();
+    if (token.isEmpty) return;
+
+    _isChecking = true;
+    try {
+      final url = kTecaDeskApiServer.endsWith('/')
+          ? '${kTecaDeskApiServer}api/currentUser'
+          : '$kTecaDeskApiServer/api/currentUser';
+
+      final resp = await http
+          .post(Uri.parse(url), headers: getHttpHeaders())
+          .timeout(const Duration(seconds: 8));
+
+      if (resp.statusCode == 401 || resp.statusCode == 403) {
+        String errMsg = 'Sesi berakhir karena akun login di perangkat lain';
+        try {
+          final body = jsonDecode(decode_http_response(resp));
+          if (body is Map &&
+              body['error'] is String &&
+              (body['error'] as String).isNotEmpty) {
+            errMsg = body['error'];
+          }
+        } catch (_) {}
+
+        await gFFI.userModel.logOut();
+        if (isDesktop) {
+          try {
+            await rustDeskWinManager.closeAllSubWindows();
+          } catch (e) {
+            debugPrint('[Watchdog] closeAllSubWindows error: $e');
+          }
+        }
+        showToast(errMsg, timeout: const Duration(seconds: 5));
+      }
+    } catch (e) {
+      debugPrint('[Watchdog] network skip: $e');
+    } finally {
+      _isChecking = false;
+    }
+  }
 }
